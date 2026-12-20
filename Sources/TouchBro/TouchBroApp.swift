@@ -6,6 +6,10 @@ import AppKit
 @main
 enum TouchBroApp {
     static func main() {
+        if CommandLine.arguments.contains(Permissions.accessibilityCheckArgument) {
+            exit(AXIsProcessTrusted() ? 0 : 1)
+        }
+
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate

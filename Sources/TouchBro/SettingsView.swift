@@ -3,6 +3,7 @@ import ApplicationServices
 import AppKit
 import ServiceManagement
 import UniformTypeIdentifiers
+import os
 
 struct SettingsView: View {
     @AppStorage(DefaultsKeys.shortcutKey) private var shortcutKey = "C"
@@ -135,12 +136,15 @@ private struct PermissionsView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
-            Text("After granting Accessibility, return to TouchBro and status will auto-refresh.")
+            Text("On macOS 27.3 and later, this is under System & App Protection Override: turn on Control Your Entire Mac and All Apps for TouchBro. The status updates within a few seconds.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }
         .onAppear(perform: refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refresh()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Permissions.accessibilityDidChange)) { _ in
             refresh()
         }
     }
@@ -218,8 +222,47 @@ private struct ExceptionsView: View {
 }
 
 enum Permissions {
+    /// Run with this argument, TouchBro only reports AXIsProcessTrusted() in its exit status.
+    static let accessibilityCheckArgument = "--accessibility-check"
+    static let accessibilityDidChange = Notification.Name("TouchBroAccessibilityDidChange")
+
+    /// Since macOS 27.3, AXIsProcessTrusted() keeps its first answer for the life of the process
+    /// and misses a later grant, so a `false` is checked again in a new process.
+    private static let confirmedByFreshProcess = OSAllocatedUnfairLock(initialState: false)
+
     static var accessibilityGranted: Bool {
-        AXIsProcessTrusted()
+        confirmedByFreshProcess.withLock { $0 } || AXIsProcessTrusted()
+    }
+
+    /// Asks a short-lived copy of TouchBro, which has no cached answer. Blocks up to 2 s, so
+    /// call it off the main thread.
+    static func recheckInFreshProcess() -> Bool {
+        if accessibilityGranted { return true }
+        guard let executable = Bundle.main.executableURL else { return false }
+
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = [accessibilityCheckArgument]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
+        do {
+            try process.run()
+        } catch {
+            return false
+        }
+        guard exited.wait(timeout: .now() + 2) == .success else {
+            process.terminate()
+            return false
+        }
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else { return false }
+
+        confirmedByFreshProcess.withLock { $0 = true }
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: accessibilityDidChange, object: nil)
+        }
+        return true
     }
 
     static func requestAccessibility() {

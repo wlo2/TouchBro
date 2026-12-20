@@ -60,6 +60,9 @@ final class ForceClickMonitor {
     private var mouseMonitor: Any?
     private var permissionPollTimer: DispatchSourceTimer?
     private var lastPermissionState: Bool?
+    private var lastFreshPermissionCheckAt: TimeInterval?
+    // A fresh-process check spawns a process, so the 1 s poll runs one only this often.
+    private let freshPermissionCheckInterval: TimeInterval = 5
 
     init() {
         TouchBroDebugLog.write("ForceClickMonitor init")
@@ -79,9 +82,10 @@ final class ForceClickMonitor {
         refreshPermissionState(reason: "init")
     }
 
-    func refreshPermissionState(reason: String) {
+    /// `fresh` rechecks a missing permission in a new process right away instead of on the poll's schedule.
+    func refreshPermissionState(reason: String, fresh: Bool = false) {
         bridgeControlQueue.async {
-            self.refreshPermissionStateLocked(reason: reason)
+            self.refreshPermissionStateLocked(reason: reason, fresh: fresh)
         }
     }
 
@@ -110,12 +114,30 @@ final class ForceClickMonitor {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.refreshPermissionState(reason: "app-became-active")
+            self?.refreshPermissionState(reason: "app-became-active", fresh: true)
+        }
+        // Posted when an app is added to or switched on in the Accessibility list.
+        _ = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.accessibility.api"),
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.bridgeControlQueue.asyncAfter(deadline: .now() + 0.5) {
+                self?.refreshPermissionStateLocked(reason: "accessibility-changed", fresh: true)
+            }
         }
     }
 
-    private func refreshPermissionStateLocked(reason: String) {
-        let granted = Permissions.accessibilityGranted
+    private func refreshPermissionStateLocked(reason: String, fresh: Bool = false) {
+        var granted = Permissions.accessibilityGranted
+        if !granted {
+            let now = ProcessInfo.processInfo.systemUptime
+            let due = lastFreshPermissionCheckAt.map { now - $0 >= freshPermissionCheckInterval } ?? true
+            if fresh || due {
+                lastFreshPermissionCheckAt = now
+                granted = Permissions.recheckInFreshProcess()
+            }
+        }
 
         if lastPermissionState != granted {
             lastPermissionState = granted

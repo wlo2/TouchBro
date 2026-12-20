@@ -43,14 +43,38 @@ xattr -dr com.apple.quarantine /Applications/TouchBro.app
 ```
 ## First run
 
-1. Launch the app.
-2. Open **Settings** from menu bar.
-3. Click **Request Accessibility** and grant access in System Settings.
-4. Return to TouchBro.
+1. Launch the app. Settings opens by itself while TouchBro doesn't have access yet. You can also open it from the menu bar.
+2. Click **Request Accessibility**. macOS records the request and opens the right page in System Settings.
+3. Grant access as described below for your macOS version.
+4. Go back to TouchBro. Within a few seconds the status changes to **Granted**, with no restart needed.
+
+### macOS 27.3 and later
+
+macOS 27.3 moved this permission. **Privacy & Security → Accessibility** now only lists assistive apps such as screen readers. Apps like TouchBro are under **Privacy & Security → System & App Protection Override**.
+
+1. On the **System & App Protection Override** page, click **+** below the list. TouchBro appears under **Recently Requested**. If it isn't there, click **Choose App…** and select `/Applications/TouchBro.app`.
+
+   <p align="center">
+     <img src="docs/permission-add-app.jpg" alt="The + menu with TouchBro under Recently Requested" width="260">
+   </p>
+
+2. macOS asks whether to choose specific apps for TouchBro to control. Click **Override System Protections**. Don't use **Choose Apps**: TouchBro works in whichever app you force click in, so it needs access to all of them.
+
+   <p align="center">
+     <img src="docs/permission-override.jpg" alt="The Choose Apps for TouchBro to Control dialog" width="540">
+   </p>
+
+3. TouchBro is now listed with **Control your entire Mac and all apps**. macOS shows a red mark next to every app with this access. It's a warning, not an error.
+
+If TouchBro is already in the list but force click does nothing, click the ⓘ next to it and check that **Control Your Entire Mac and All Apps** is on.
+
+### macOS 27.2 and earlier
+
+Open **Privacy & Security → Accessibility** and turn on **TouchBro**.
 
 > [!IMPORTANT]
 > **Why Accessibility?**
-> macOS only lets "trusted" apps (ones granted Accessibility permission) read the text you have selected in other apps and send keystrokes such as `Cmd+C` on your behalf. TouchBro needs both to turn a force click into the shortcut.
+> macOS only lets "trusted" apps (ones granted Accessibility permission) read the text you have selected in other apps and send keystrokes such as `Cmd+C` on your behalf. TouchBro needs both to turn a force click into the shortcut. On macOS 27.3 and later, System Settings calls this permission System & App Protection Override.
 > It never records your keystrokes or sends data anywhere, and it has no internet access.
 
 
